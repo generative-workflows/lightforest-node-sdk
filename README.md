@@ -35,7 +35,33 @@ local y = tensor.matmul(x, x:transpose(1, 2))
 print(y.shape[1], y.shape[2])
 ```
 
-Dimensions and indices start at one. Slice endpoints are inclusive.
+## Tensor indexing
+
+Dimensions and positions start at one. Negative positions count from the end,
+so `-1` selects the last element. Both endpoints of a span are inclusive.
+
+```lua
+local tensor = require("@std/tensor")
+local all, span = tensor.all, tensor.span
+local x = tensor.zeros({5, 8}, "f32", "cpu")
+local indices = tensor.fromTable({3, 1, -1}, "i64", "cpu")
+
+local row = x[3]
+local column = x[{all, 3}]
+local rows = x[{span(2, 5), all}]
+local even = x[{all, span(2, 8, 2)}]
+local tail = x[{all, span(3)}]
+local head = x[{all, span(nil, 5)}]
+local last = x[{all, -1}]
+local first = x[{tensor.ellipsis, 1}]
+local gathered = x[{indices, all}]
+```
+
+`tensor.index(x, all, 3)` is the functional form of `x[{all, 3}]`.
+Omitted trailing dimensions stay intact. One ellipsis can cover any number
+of dimensions. Spans require a positive integer step and in-range bounds.
+Each read accepts at most one one-dimensional `i32` or `i64` index tensor.
+Indexed assignment is unsupported.
 
 ## Luau modules and types
 

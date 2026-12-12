@@ -157,7 +157,7 @@ mod tests {
         let x = Tensor::from_values(&[1., 2., 3., 4., 5., 6.], DType::F32, Device::Cpu)?
             .reshape(&ctx, &[2, 3])?;
         assert_eq!(values(&x.slice(&ctx, 2, 1, 3, 2)?), [1., 3., 4., 6.]);
-        let indices = Tensor::from_values(&[2., 1.], DType::I64, Device::Cpu)?;
+        let indices = Tensor::from_values(&[-1., 1.], DType::I64, Device::Cpu)?;
         assert_eq!(
             values(&x.index_select(&ctx, 1, &indices)?),
             [4., 5., 6., 1., 2., 3.]

@@ -1,3 +1,4 @@
+local indexing = require("@std/tensor/indexing")
 local dispatch = require("@std/tensor/dispatch")
 
 export type Tensor = dispatch.NativeTensor
@@ -5,6 +6,8 @@ export type TensorLike = dispatch.TensorLike
 export type DType = dispatch.DType
 export type Shape = dispatch.Shape
 export type Device = dispatch.Device
+export type Selector = TensorSelector
+export type Span = TensorSpan
 export type Protocol<T> = {
     dequantize: (T) -> Tensor,
     bind: ((T, DType) -> T)?,
@@ -53,6 +56,10 @@ local tensor = {
     attention = function(q: TensorLike, k: TensorLike, v: TensorLike, options: {}?)
         return attention(q, k, v, options)
     end,
+    all = "all" :: "all",
+    ellipsis = "ellipsis" :: "ellipsis",
+    span = indexing.span,
+    index = dispatch.index,
     indexSelect = dispatch.indexSelect,
     add = dispatch.binary("add", function(a: Tensor, b: Tensor) return a + b end),
     sub = dispatch.binary("sub", function(a: Tensor, b: Tensor) return a - b end),
@@ -67,6 +74,25 @@ local tensor = {
     clone = dispatch.unary("clone", function(x: Tensor) return x:clone() end),
     contiguous = dispatch.unary("contiguous", function(x: Tensor) return x:contiguous() end),
 }
+
+-- Custom representations can opt into the same bracket and method syntax.
+function tensor.__index(x: TensorLike, key: any): any
+    if type(key) == "string" then
+        return (tensor :: any)[key]
+    elseif type(key) == "number" then
+        return tensor.index(x, key)
+    end
+    assert(type(key) == "table", "expected a position or selector list")
+    local limit = #x.shape + 1
+    local count = 0
+    for i in next, key do
+        count += 1
+        assert(type(i) == "number" and i % 1 == 0 and i > 0 and i <= limit,
+            "invalid selector list")
+    end
+    assert(count == #key, "expected a contiguous selector list")
+    return tensor.index(x, table.unpack(key))
+end
 
 function tensor.bind(t: TensorLike, dtype: DType): TensorLike
     local ops = dispatch.protocol(t)

@@ -2,7 +2,11 @@
 export type TensorDType = "f32" | "f16" | "bf16" | "f64" | "i64" | "i32" | "i8" | "u8" | "f8_e4m3"
 export type TensorOperand = Tensor | { read shape: {number}, read dtype: TensorDType?, read device: string }
 
+export type TensorSpan = { read kind: "span", read first: number?, read last: number?, read step: number }
+export type TensorSelector = number | "all" | "ellipsis" | TensorSpan | TensorOperand
+
 declare extern type Tensor with
+    [number | {read [number]: TensorSelector}]: Tensor
     read shape: {number}
     read strides: {number}
     read dtype: TensorDType

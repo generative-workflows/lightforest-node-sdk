@@ -16,6 +16,7 @@ local result = tensor.linear(tensor.zeros({2, 16}, "bf16", "cpu"), weight)
 assert(result.shape[1] == 2 and result.shape[2] == 1)
 assert(tensor.gelu(weight).dtype == "bf16")
 assert(weight:slice(2, 2, 4).shape[2] == 3)
+assert(weight[{tensor.all, -1}].shape[1] == 1)
 
 local transposed = weight:transpose(1, 2) :: nvfp4.NVFP4
 assert(transposed.parts == weight.parts and transposed.shape[1] == 16)

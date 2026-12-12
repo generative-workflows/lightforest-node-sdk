@@ -24,7 +24,7 @@ function ops.dequantize(t)
 end
 
 local mt = {
-    __tensor = ops, __index = tensor,
+    __tensor = ops, __index = tensor.__index,
     __add = tensor.add, __sub = tensor.sub,
     __mul = tensor.mul, __div = tensor.div,
 }
@@ -40,6 +40,23 @@ Functions such as `tensor.slice(t, ...)` work without `__index`. The example
 adds it to support `t:slice(...)` and supplies metamethods for operator syntax.
 A representation can implement `bind` to override shallow binding and
 `storages` to participate in prefetch. Binding and prefetch never dequantize.
+
+## Indexing
+
+`tensor.__index` forwards method names to the tensor module and bracket reads
+to `tensor.index(x, ...)`. Use the functional form for generic code that also
+accepts custom objects without this metatable hook.
+
+A representation may implement `ops.index(x, ...)`. It receives the original
+selectors, including negative positions and ellipses. A tensor used as an
+index participates in protocol selection too. The usual `NotImplemented` and
+mixed-protocol rules apply. Dense fallback converts each operand once and
+applies basic views before gathering so it copies only the selected region.
+
+On a native tensor, numbers remove dimensions and spans preserve them.
+Both share storage. An index vector preserves its dimension and allocates
+a new result. A custom representation may dequantize, so callers cannot
+assume storage sharing across representations.
 
 ## Dispatch and fallback
 

@@ -20,6 +20,12 @@ fn program_with_fixtures() -> Program {
 }
 
 #[test]
+fn tensor_indexing() {
+    let program = Program::new(ProgramContext::builder().build().unwrap()).unwrap();
+    program.execute(include_str!("luau/indexing.luau")).unwrap();
+}
+
+#[test]
 fn nvfp4_quantization() {
     let program = program_with_fixtures();
     program.execute(include_str!("luau/nvfp4.luau")).unwrap();

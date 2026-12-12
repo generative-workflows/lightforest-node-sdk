@@ -94,11 +94,17 @@ Tensor slice(const Handle& x, int64_t dim, int64_t first, int64_t last, int64_t 
 Tensor select(const Handle& x, int64_t dim, int64_t index) { return wrap(x.select(dim, index)); }
 Tensor gather(const Handle& x, int64_t dim, const Handle& indices) {
     TORCH_CHECK(indices.dim() == 1, "expected a vector of indices");
-    if (indices.numel()) {
-        TORCH_CHECK(indices.min().item<int64_t>() >= 1 &&
-                    indices.max().item<int64_t>() <= x.size(dim), "index out of range");
-    }
-    return wrap(x.index_select(dim, indices - 1));
+    // Positive positions start at one. Negative positions count from the end.
+    const auto size = x.size(dim);
+    if (!indices.numel()) return wrap(x.index_select(dim, indices));
+    const auto first = indices.min().item<int64_t>();
+    const auto last = indices.max().item<int64_t>();
+    TORCH_CHECK(first >= -size && last <= size && first != 0, "index out of range");
+    if (first > 0) return wrap(x.index_select(dim, indices - 1));
+    TORCH_CHECK(!indices.eq(0).any().item<bool>(), "index out of range");
+    auto positions = indices.to(at::kLong);
+    auto offsets = at::where(positions.lt(0), positions + size, positions - 1);
+    return wrap(x.index_select(dim, offsets));
 }
 Tensor contiguous(const Handle& x) { return wrap(x.contiguous()); }
 Tensor duplicate(const Handle& x) { return wrap(x.clone()); }

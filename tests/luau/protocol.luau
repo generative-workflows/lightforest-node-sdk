@@ -28,6 +28,7 @@ assert((a - a).dtype == "f32")
 local indices = custom(tensor.fromTable({2}, "i64", "cpu"), minimal)
 assert(tensor.indexSelect(x, 1, indices).shape[1] == 1)
 assert(x:indexSelect(1, indices).shape[1] == 1)
+assert(x[{indices, tensor.all}].shape[1] == 1)
 
 local calls = 0
 local ops: {[string]: (...any) -> any} = {

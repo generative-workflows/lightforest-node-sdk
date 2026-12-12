@@ -3,6 +3,7 @@ local kernelLibrary = require("@std/tensor/kernels")
 local kernels = kernelLibrary.nvfp4
 export type Parts = kernelLibrary.NVFP4Parts
 export type Weight = {
+    read [number | {read [number]: tensor.Selector}]: tensor.TensorLike,
     shape: tensor.Shape,
     physicalShape: tensor.Shape,
     parts: Parts,
@@ -14,7 +15,11 @@ local nvfp4 = {}
 local ops = {}
 local mt = {
     __tensor = ops,
-    __index = tensor,
+    __index = tensor.__index,
+    __newindex = function(t, key, value)
+        assert(type(key) == "string", "indexed assignment is unsupported")
+        rawset(t, key, value)
+    end,
     __add = tensor.add,
     __sub = tensor.sub,
     __mul = tensor.mul,

@@ -1,3 +1,5 @@
+local indexing = require("@std/tensor/indexing")
+
 export type NativeTensor = Tensor
 export type DType = TensorDType
 export type Shape = {number}
@@ -106,6 +108,26 @@ function dispatch.ternary<A...>(name: string, native: (Tensor, Tensor, Tensor?, 
         diagnostic(name)
         return native(convert(x, a), convert(y, b), if z then convert(z, c) else nil, ...)
     end
+end
+
+function dispatch.index(x: TensorLike, ...: TensorSelector): TensorLike
+    local selectors = { ... }
+    local vector = indexing.normalize(x.shape, selectors, select("#", ...))
+    local indices = if vector then selectors[vector] :: TensorLike else nil
+    local a = operand(x)
+    local b = if indices then operand(indices) else nil
+    local ops = combine(a, b)
+    if ops then
+        local result = handler(ops, "index", x, ...)
+        if not rawequal(result, declined) then
+            return result
+        end
+        diagnostic("index")
+    end
+    if vector and indices then
+        selectors[vector] = convert(indices, b)
+    end
+    return indexing.apply(convert(x, a), selectors)
 end
 
 function dispatch.indexSelect(x: TensorLike, dim: number, indices: TensorLike): TensorLike

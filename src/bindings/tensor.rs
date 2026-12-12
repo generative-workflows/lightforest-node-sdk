@@ -25,6 +25,16 @@ impl UserData for Tensor {
     }
 
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
+        // mlua resolves registered fields and methods before this fallback.
+        m.add_meta_function(
+            MetaMethod::Index,
+            |lua, (source, key): (AnyUserData, Value)| {
+                if key.is_string() {
+                    return Ok(Value::Nil);
+                }
+                operation(lua, "__index")?.call::<Value>((source, key))
+            },
+        );
         m.add_method("reshape", |lua, t, shape: Vec<i64>| {
             t.reshape(&*execution(lua)?, &shape)
                 .map_err(Error::external)
