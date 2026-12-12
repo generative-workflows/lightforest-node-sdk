@@ -1,25 +1,128 @@
 # Lightforest Runtime
 
-Lightforest Runtime is the home of the runtime and SDK for Lightforest Nodes.
+`lightforest-runtime` is a Rust library for running Luau programs with an
+embedded inference standard library.
+The current implementation exercises the CPU path from the
+[Node SDK design](https://github.com/generative-workflows/home/issues/7#issuecomment-7638072117).
 
-The SDK will let authors define a Node and describe its inputs and outputs.
-The runtime will run the Node and provide access to the resources it can use.
+## Run locally
 
-The project is in design. The Node API, available libraries, and permissions
-are still open questions.
-
-## Hello world
-
-Install Rust with Cargo and a C++ compiler. The first build downloads LibTorch
-by default, so it needs network access.
+Install Rust with Cargo, a C++20 compiler, curl, unzip and sha256sum. On Linux
+x86-64 the setup script downloads LibTorch 2.15.0 CPU and verifies the archive.
+Alternatively, set `LIBTORCH` to an unpacked installation containing `include/`
+and `lib/` and skip the script.
 
 ```sh
-cargo run --locked
+./setup-libtorch.sh
+cargo run --locked --example 01-hello-world
+cargo run --locked --example 01-hello-world -- tests/transformer.luau
+cargo test --locked
+./check-luau.sh
 ```
 
-Rust uses `tch` to sum a tensor, then passes the result to Luau through
-`mlua`. The Luau script prints the greeting.
+The [example host](examples/01-hello-world/main.rs) runs an embedded greeting
+when invoked without a script. The
+[transformer example](tests/transformer.luau) binds a small synthetic
+checkpoint and runs one transformer block with and without prefetch.
+The [NVFP4 test](tests/luau/nvfp4.luau) covers quantized weights and dense fallback.
 
-```text
-Hello, world! 1 + 2 + 3 = 6
+Pass a Luau file to run your own program.
+
+```lua
+local tensor = require("@std/tensor")
+local x = tensor.fromTable({1, 2, 3, 4}, "f32", "cpu"):reshape({2, 2})
+local y = tensor.matmul(x, x:transpose(1, 2))
+print(y.shape[1], y.shape[2])
 ```
+
+Dimensions and indices start at one. Slice endpoints are inclusive.
+
+## Luau modules and types
+
+Use `require("@std/tensor")` for the embedded standard library. The project's
+`.luaurc` points the analyzer at the same sources. Use `require("./models/block")`
+or `require("../helper")` for local modules. Paths are relative to the importing
+module. A directory with an `init.luau` acts like a file at the directory's path.
+The runtime caches each resolved module once per program.
+
+Run `./check-luau.sh` to check the standard library, examples and tests in strict
+mode. It downloads and verifies luau-lsp 1.70.1 on Linux x86-64, Linux arm64
+and macOS. For VS Code, open this repository with the Luau Language Server
+extension. Both the editor and CLI load public host types from `std.d.luau`.
+Private binding interfaces stay in the Luau modules that use them.
+
+```lua
+local tensor = require("@std/tensor")
+
+local function project(x: tensor.Tensor, weight: tensor.TensorLike): tensor.TensorLike
+    return tensor.linear(x, weight)
+end
+```
+
+Native tensors have methods such as `x:reshape(shape)`. For a result that
+could have a custom representation, use `tensor.reshape(result, shape)`.
+Shape compatibility and device availability are checked at runtime.
+
+## Program context
+
+The example host grants read access under the entry script's directory.
+This root bounds local imports and file access through `safetensors.map`.
+The runtime reserves `@std/` for embedded modules.
+
+Embedded hosts start without filesystem access and can opt in with the builder.
+
+```rust
+use lightforest_runtime::{Program, ProgramContext};
+
+let context = ProgramContext::builder().root("tests").build()?;
+let program = Program::new(context)?;
+program.execute("local nn = require('@std/nn')")?;
+Ok::<(), mlua::Error>(())
+```
+
+Use trusted programs and checkpoints. The runtime has no process isolation,
+execution timeouts or memory budgets.
+
+## Source layout
+
+- `src/program.rs` and `src/resolver.rs` host the VM and resolve imports.
+- `src/bindings/` registers native Luau modules and userdata.
+- `src/tensor/` owns tensor metadata, operations, storage and kernel validation.
+- `src/safetensors.rs` reads headers using the safetensors crate and creates
+  file-backed tensor handles.
+- `native/` and `src/tensor/aten.rs` connect Rust to ATen through CXX.
+- `std/` contains the Luau tensor, quantization, checkpoint and neural network
+  modules. Cargo embeds these sources when building the runtime.
+
+## CPU implementation
+
+Mapping records validated file regions and keeps the open file alive. Binding
+a managed weight records its computation dtype. The first operation requiring
+the data reads the region and copies it into ATen-owned storage. This uses
+synchronous file reads without OS memory mapping. Keep the checkpoint
+unchanged while it is in use. Resident buffers live as long as their handles
+or ATen aliases need them. Prefetch is advisory and currently does no work.
+
+The CPU path supports dense weights and the
+[Comfy NVFP4 layout](https://github.com/Comfy-Org/comfy-quants/blob/main/docs/formats/nvfp4.md)
+with a per-layer format marker, packed weights and blocked scales.
+NVFP4 linear decodes weights in row tiles and runs ATen linear on CPU.
+Ordinary tensors are native userdata. Custom Luau tensors can supply a
+`__tensor` protocol with a `dequantize` handler. Nonmutating operations
+can fall back to dense values when no specialization applies. See [tensor dispatch and execution](docs/tensor-execution.md)
+for the selection rules, temporary storage and residency guarantees.
+
+Fused NVFP4 linear, quantization, nonempty attention options, public autograd
+APIs and GPU execution are outside this initial build.
+
+## Release layout
+
+Build the library with `cargo build --release --locked`. A host linking the
+library must arrange for its native dependencies to be discoverable at runtime.
+
+Build the example host with `cargo build --release --locked --example 01-hello-world`.
+For Linux, place `target/release/examples/01-hello-world`
+under `bin/` and its matching LibTorch shared libraries and dependencies under
+the sibling `lib/`. The example searches `$ORIGIN/../lib`. Debug builds
+also search the local development installation. Build and ship the bridge and
+LibTorch together for each supported target.

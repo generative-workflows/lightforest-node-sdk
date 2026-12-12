@@ -1,0 +1,23 @@
+mod kernels;
+mod safetensors;
+mod tensor;
+
+use mlua::{AppDataRef, Error, Lua, Result, Table};
+
+use crate::tensor::ExecutionContext;
+
+fn execution(lua: &Lua) -> Result<AppDataRef<'_, ExecutionContext>> {
+    lua.app_data_ref()
+        .ok_or_else(|| Error::runtime("missing execution context"))
+}
+
+pub fn module(lua: &Lua, name: &str) -> Result<Option<Table>> {
+    let module = match name {
+        "@std/tensor" => tensor::module(lua)?,
+        "@std/tensor/kernels" => kernels::module(lua)?,
+        "@std/safetensors" => safetensors::module(lua)?,
+        _ => return Ok(None),
+    };
+    module.set_readonly(true);
+    Ok(Some(module))
+}

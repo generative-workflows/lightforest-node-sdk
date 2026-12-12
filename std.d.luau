@@ -1,0 +1,30 @@
+-- Public userdata supplied by the runtime. Names match Luau's typeof tags.
+export type TensorDType = "f32" | "f16" | "bf16" | "f64" | "i64" | "i32" | "i8" | "u8" | "f8_e4m3"
+export type TensorOperand = Tensor | { read shape: {number}, read dtype: TensorDType?, read device: string }
+
+declare extern type Tensor with
+    read shape: {number}
+    read strides: {number}
+    read dtype: TensorDType
+    read device: string
+    function reshape(self, shape: {number}): Tensor
+    function transpose(self, a: number, b: number): Tensor
+    function slice(self, dim: number, first: number, last: number, step: number?): Tensor
+    function select(self, dim: number, index: number): Tensor
+    function indexSelect(self, dim: number, indices: TensorOperand): Tensor
+    function clone(self): Tensor
+    function contiguous(self): Tensor
+    function __add(self, other: TensorOperand): Tensor
+    function __sub(self, other: TensorOperand): Tensor
+    function __mul(self, other: TensorOperand): Tensor
+    function __div(self, other: TensorOperand): Tensor
+end
+
+-- File returned by @std/safetensors.map.
+declare extern type Weights with
+    function keys(self): {string}
+    function has(self, name: string): boolean
+    function metadata(self): {[string]: string}
+    function tensor(self, name: string): Tensor
+    function readBytes(self, name: string): buffer
+end

@@ -1,0 +1,109 @@
+use std::io::{ErrorKind, Read};
+
+use include_dir::{Dir, include_dir};
+use mlua::{Error, Function, Lua, Result, Table, Value, chunk::ChunkMode};
+
+use crate::{bindings, program::open};
+
+static STD: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/std");
+
+pub fn install(lua: &Lua) -> Result<()> {
+    let require = make_require(lua, ".", lua.create_table()?, lua.create_table()?)?;
+    lua.set_named_registry_value("lightforest/require", &require)?;
+    lua.globals().set("require", require)
+}
+
+fn canonical(base: &str, request: &str) -> Result<String> {
+    let invalid = || Error::runtime(format!("invalid module path: {request}"));
+    let (root, path) = if let Some(path) = request.strip_prefix("@std/") {
+        ("@std", path)
+    } else if request.starts_with("./") || request.starts_with("../") {
+        (base, request)
+    } else {
+        return Err(invalid());
+    };
+    let mut parts: Vec<_> = root.split('/').collect();
+    for part in path.split('/') {
+        match part {
+            "." => {}
+            ".." if parts.len() > 1 => {
+                parts.pop();
+            }
+            s if !s.is_empty()
+                && s.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-')) =>
+            {
+                parts.push(s)
+            }
+            _ => return Err(invalid()),
+        }
+    }
+    if parts.len() == 1 || matches!(parts.last(), Some(&"init")) {
+        return Err(invalid());
+    }
+    Ok(parts.join("/"))
+}
+
+// Capture the importing module's directory even for calls made after it returns.
+fn make_require(lua: &Lua, base: &str, cache: Table, loading: Table) -> Result<Function> {
+    let base = base.to_owned();
+    lua.create_function(move |lua, request: String| {
+        let path = canonical(&base, &request)?;
+        let name = path.as_str();
+        let cached: Value = cache.raw_get(name)?;
+        if !cached.is_nil() {
+            return Ok(cached);
+        }
+        if loading.contains_key(name)? {
+            return Err(Error::runtime(format!("circular require: {name}")));
+        }
+        loading.raw_set(name, true)?;
+        let result = resolve(lua, name, &cache, &loading);
+        loading.raw_remove(name)?;
+        let module = result?;
+        cache.raw_set(name, &module)?;
+        Ok(module)
+    })
+}
+
+fn resolve(lua: &Lua, name: &str, cache: &Table, loading: &Table) -> Result<Value> {
+    let mut source = Vec::new();
+    let bytes = if let Some(path) = name.strip_prefix("@std/") {
+        STD.get_file(format!("{path}.luau"))
+            .or_else(|| STD.get_file(format!("{path}/init.luau")))
+            .ok_or_else(|| Error::runtime(format!("unknown standard module: {name}")))?
+            .contents()
+    } else {
+        let mut file = match open(lua, format!("{name}.luau")) {
+            Err(e)
+                if e.downcast_ref::<std::io::Error>()
+                    .is_some_and(|io| io.kind() == ErrorKind::NotFound) =>
+            {
+                open(lua, format!("{name}/init.luau"))?
+            }
+            result => result?,
+        };
+        file.read_to_end(&mut source)?;
+        &source
+    };
+    let (base, _) = name
+        .rsplit_once('/')
+        .expect("canonical paths include a root");
+    let env = lua.create_table()?;
+    let meta = lua.create_table()?;
+    meta.set("__index", lua.globals())?;
+    env.set_metatable(Some(meta))?;
+    env.set(
+        "require",
+        make_require(lua, base, cache.clone(), loading.clone())?,
+    )?;
+    let chunk = lua
+        .load(bytes)
+        .set_environment(env)
+        .set_name(name)
+        .set_mode(ChunkMode::Text);
+    match bindings::module(lua, name)? {
+        Some(native) => chunk.call(native),
+        None => chunk.call(()),
+    }
+}

@@ -4,5 +4,13 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-mlua = { version = "0.12.3", features = ["luau"] }
-tch = { version = "0.27.0", features = ["download-libtorch"] }
+anyhow = "1"
+cxx = "1"
+mlua = { version = "0.12.3", features = ["luau", "error-send"] }
+safetensors = "0.8"
+serde_json = "1"
+include_dir = "0.7"
+cap-std = "4"
+
+[build-dependencies]
+cxx-build = "1"

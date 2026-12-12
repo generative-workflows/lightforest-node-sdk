@@ -1,0 +1,7 @@
+{
+    "luau-lsp.platform.type": "standard",
+    "luau-lsp.fflags.enableNewSolver": true,
+    "luau-lsp.types.definitionFiles": {
+        "@lightforest": "std.d.luau"
+    }
+}

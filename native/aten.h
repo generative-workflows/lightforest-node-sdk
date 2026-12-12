@@ -1,0 +1,41 @@
+#pragma once
+
+#include "rust/cxx.h"
+#include <ATen/core/Tensor.h>
+#include <memory>
+
+namespace lightforest {
+enum class Init : uint8_t;
+enum class DType : uint8_t;
+enum class Binary : uint8_t;
+using Handle = at::Tensor;
+using Tensor = std::unique_ptr<Handle>;
+using Shape = rust::Slice<const int64_t>;
+
+Tensor create(Init, Shape, DType);
+Tensor from_values(rust::Slice<const double>, DType);
+Tensor load_bytes(rust::Slice<const uint8_t>, Shape, DType, DType);
+rust::Vec<int64_t> sizes(const Handle&);
+rust::Vec<int64_t> strides(const Handle&);
+int64_t offset(const Handle&);
+bool aliases(const Handle&, const Handle&);
+Tensor view(const Handle&, Shape, Shape, int64_t);
+Tensor cast(const Handle&, DType);
+Tensor binary(Binary, const Handle&, const Handle&);
+Tensor linear(const Handle&, const Handle&);
+Tensor linear_bias(const Handle&, const Handle&, const Handle&);
+Tensor rms_norm(const Handle&, const Handle&, double);
+Tensor gelu(const Handle&);
+Tensor attention(const Handle&, const Handle&, const Handle&);
+Tensor reshape(const Handle&, Shape);
+Tensor transpose(const Handle&, int64_t, int64_t);
+Tensor slice(const Handle&, int64_t, int64_t, int64_t, int64_t);
+Tensor select(const Handle&, int64_t, int64_t);
+Tensor gather(const Handle&, int64_t, const Handle&);
+Tensor contiguous(const Handle&);
+Tensor duplicate(const Handle&);
+Tensor retain(const Handle&);
+void unpack_nvfp4(const Handle&, const Handle&, const Handle&, int64_t, Handle&);
+void copy_columns(Handle&, int64_t, const Handle&);
+rust::Vec<double> values(const Handle&);
+}
